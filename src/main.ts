@@ -12,6 +12,9 @@ import { googleEnabled, googleRating, googleReviews } from './google';
 import type { Filters, Mode, Place } from './types';
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector(s) as T;
+let lastInputKeyboard = false;
+addEventListener('keydown', (e) => { if (e.key === 'Tab' || e.key === 'Enter' || e.key === 'Escape') lastInputKeyboard = true; }, true);
+addEventListener('pointerdown', () => { lastInputKeyboard = false; }, true);
 const SUGGEST_URL = 'https://www.openstreetmap.org/'; // TODO: swap for the GitHub issue form URL once the repo exists
 const PAGE = 80;
 
@@ -304,8 +307,6 @@ function ext(u: string) {
 }
 
 function renderPlace(p: Place) {
-  const t = p.id.split('/')[0];
-  const n = p.id.split('/')[1];
   const addr = [p.address, p.district && !p.address?.includes(p.district) ? p.district : '', 'Berlin'].filter(Boolean).join(', ');
   const q = encodeURIComponent([p.name, p.address?.replace(/, \d{5}$/, ''), 'Berlin'].filter(Boolean).join(' '));
   const km = origin ? dist(p) : null;
@@ -360,8 +361,6 @@ function renderPlace(p: Place) {
       facts,
       h('a', { class: 'btn primary block', href: `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}`, target: '_blank', rel: 'noopener' }, 'Directions'),
       h('div', { class: 'text-actions' },
-        h('a', { class: 'text-btn', href: `https://www.openstreetmap.org/${t}/${n}`, target: '_blank', rel: 'noopener' }, 'View on OSM'),
-        h('a', { class: 'text-btn', href: `https://www.openstreetmap.org/edit?${t}=${n}`, target: '_blank', rel: 'noopener' }, 'Fix on OpenStreetMap'),
         actionSlot,
       ),
       reviewsHost,
@@ -388,7 +387,8 @@ function select(id: string, opt: { fly?: boolean; push?: boolean } = {}) {
   closeResults();
   renderSheet();
   setSheet(desktop() ? 'full' : sheetState === 'full' ? 'full' : 'half');
-  (head.querySelector('[aria-label="Back"]') as HTMLElement | null)?.focus({ preventScroll: true });
+  // Keyboard users get a visible ring on Back; taps and deep links don't (focusVisible is ignored where unsupported).
+  (head.querySelector('[aria-label="Back"]') as HTMLElement | null)?.focus({ preventScroll: true, focusVisible: lastInputKeyboard } as FocusOptions);
   if (opt.fly !== false) api.map?.flyTo({ center: [p.lon, p.lat], zoom: Math.max(api.map.getZoom(), 15.5), padding: mapPadding(), duration: 700, essential: true });
 }
 function closePlace() {
