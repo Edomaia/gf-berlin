@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Gluten free and dairy free Berlin</title>
+    <meta name="description" content="A free, community-sourced map of gluten free and dairy free places in Berlin. Data from OpenStreetMap." />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0b0c0f" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="GF Berlin" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:title" content="Gluten free and dairy free Berlin" />
+    <meta property="og:description" content="Find gluten free and dairy free places in Berlin on a map." />
+  </head>
+  <body>
+    <div id="app">
+      <div id="map" aria-label="Map of Berlin"></div>
+
+      <header class="topbar">
+        <div class="search" role="search">
+          <svg class="icon search-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="m13.5 13.5 3.5 3.5"/></svg>
+          <input id="q" type="search" inputmode="search" enterkeyhint="search" placeholder="Search places, cuisine, streets" aria-label="Search" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="results" />
+          <button id="qclear" class="icon-btn" aria-label="Clear search" hidden><svg class="icon" viewBox="0 0 20 20"><path d="m6 6 8 8M14 6l-8 8"/></svg></button>
+          <kbd class="kbd" id="kbd">/</kbd>
+        </div>
+        <div id="results" class="results" role="listbox" hidden></div>
+        <nav class="chips" id="chips" aria-label="Quick filters"></nav>
+      </header>
+
+      <div id="banner" class="banner" hidden role="status"></div>
+
+      <section id="sheet" class="sheet" data-state="peek" aria-label="Places">
+        <div id="sheetHead" class="sheet-head"></div>
+        <div id="sheetBody" class="sheet-body"></div>
+      </section>
+      <div id="probe" class="probe" aria-hidden="true"></div>
+
+      <div id="attrib" class="attrib">
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+        <span class="sep">·</span><a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>
+        <span class="sep">·</span><a href="https://openmaptiles.org" target="_blank" rel="noopener">OpenMapTiles</a>
+      </div>
+
+      <div id="dialog" class="dialog" hidden>
+        <div class="backdrop" id="dialogBackdrop"></div>
+        <div class="dialog-panel" id="dialogPanel" role="dialog" aria-modal="true" aria-label="Filters" tabindex="-1"></div>
+      </div>
+    </div>
+    <noscript>This map needs JavaScript. Data comes from OpenStreetMap.</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
