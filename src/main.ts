@@ -8,6 +8,7 @@ import {
 import { norm, photon, searchPlaces, type Geo } from './search';
 import { decodeIds, encodeIds, loadSaved, persistSaved } from './store';
 import { computeOpenMap, hoursInfo } from './hours';
+import { googleEnabled, googleRating, googleReviews } from './google';
 import type { Filters, Mode, Place } from './types';
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector(s) as T;
@@ -305,10 +306,29 @@ function renderPlace(p: Place) {
     ),
     h('div', { class: 'head-sub' },
       h('span', { class: 'grow' }, [typeLabel(p.type), p.district, p.cuisines.slice(0, 2).map(cuisineLabel).join(', ')].filter(Boolean).join(' · ')),
-      // Slot for a future rating (e.g. "4.5, 120 reviews"). Intentionally empty; no ratings are fetched or stored.
-      h('span', { class: 'rating-slot', id: 'ratingSlot' }),
     ),
+    // Google rating lands here (UI Kit element, rendered by Google). Empty until it loads; no ratings are fetched or stored by us.
+    h('div', { class: 'rating-slot', id: 'ratingSlot' }),
   );
+  const reviewsLink = h('a', { class: 'text-btn', href: `https://www.google.com/maps/search/?api=1&query=${q}`, target: '_blank', rel: 'noopener' }, 'Reviews on Google');
+  const reviewsHost = h('div', { class: 'reviews-host' });
+  const actionSlot = h('span', { class: 'g-actions' }, reviewsLink);
+  if (googleEnabled && p.googleId) {
+    const gid = p.googleId;
+    const slot = $('#ratingSlot');
+    googleRating(gid, slot).then(() => {
+      if (selectedId !== p.id) return;
+      slot.classList.add('on');
+      let open = false;
+      const btn = h('button', { class: 'text-btn', onclick: async () => {
+        if (open) { open = false; reviewsHost.replaceChildren(); btn.textContent = 'Read reviews'; return; }
+        open = true; btn.textContent = 'Hide reviews';
+        try { await googleReviews(gid, reviewsHost); }
+        catch { open = false; reviewsHost.replaceChildren(); btn.replaceWith(reviewsLink); }
+      } }, 'Read reviews');
+      actionSlot.replaceChildren(btn, h('a', { class: 'text-btn', href: reviewsLink.href, target: '_blank', rel: 'noopener' }, 'Open in Google Maps'));
+    }).catch(() => { /* keep the plain link */ });
+  }
   const status = h('div', { class: 'status' }, h('i'), h('span', {}, 'Checking hours'));
   hoursInfo(p.hours).then((info) => {
     status.className = `status ${info.state}`;
@@ -330,8 +350,9 @@ function renderPlace(p: Place) {
       h('div', { class: 'text-actions' },
         h('a', { class: 'text-btn', href: `https://www.openstreetmap.org/${t}/${n}`, target: '_blank', rel: 'noopener' }, 'View on OSM'),
         h('a', { class: 'text-btn', href: `https://www.openstreetmap.org/edit?${t}=${n}`, target: '_blank', rel: 'noopener' }, 'Fix on OpenStreetMap'),
-        h('a', { class: 'text-btn', href: `https://www.google.com/maps/search/?api=1&query=${q}`, target: '_blank', rel: 'noopener' }, 'Reviews on Google'),
+        actionSlot,
       ),
+      reviewsHost,
       h('div', { class: 'fineprint' }, 'Community sourced from OpenStreetMap. Always confirm with staff, especially for coeliac needs.'),
     ),
   );

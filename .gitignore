@@ -4,3 +4,4 @@ work
 public/places.geojson
 .wrangler
 *.log
+.env.local

@@ -64,7 +64,17 @@ def level(v):
     return v if v in POS else "none"
 
 
+def load_google_ids():
+    """data/google-ids.json (from scripts/match-google.py): keep only confident matches."""
+    try:
+        with open(os.path.join(ROOT, "data", "google-ids.json"), encoding="utf-8") as fh:
+            return {k: v["g"] for k, v in json.load(fh).items() if v.get("g") and v.get("conf") == "high"}
+    except FileNotFoundError:
+        return {}
+
+
 def build():
+    gids = load_google_ids()
     out = []
     with open(SEQ, encoding="utf-8") as fh:
         for line in fh:
@@ -106,6 +116,8 @@ def build():
             cuisines = [c.strip().lower().replace(" ", "_") for c in (p.get("cuisine") or "").split(";") if c.strip()]
             if cuisines:
                 props["cuisines"] = cuisines
+            if fid in gids:
+                props["googleId"] = gids[fid]
             for key, val in (
                 ("hours", p.get("opening_hours")),
                 ("website", p.get("website") or p.get("contact:website") or p.get("url")),

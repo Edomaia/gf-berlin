@@ -17,6 +17,7 @@ export interface Place {
   phone?: string;
   address?: string;
   district?: string;
+  googleId?: string;
   lon: number;
   lat: number;
   // derived

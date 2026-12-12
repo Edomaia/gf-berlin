@@ -180,8 +180,8 @@ a { color: inherit; }
 a.fact:hover .v { text-decoration: underline; text-underline-offset: 2px; }
 .text-actions { display: flex; flex-wrap: wrap; gap: 0 8px; margin: -6px -6px 0; }
 .fineprint { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
-.rating-slot { min-width: 0; }
-.rating-slot:empty { display: none; }
+
+
 .head-sub { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 8px; min-height: 20px; }
 .head-sub .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -259,3 +259,11 @@ a.fact:hover .v { text-decoration: underline; text-underline-offset: 2px; }
 .chips { transition: opacity 0.18s, visibility 0.18s; }
 .sheet-full .chips { opacity: 0; visibility: hidden; }
 .banner.glass { background: var(--glass-strong); }
+
+/* Google UI Kit rating: keep Google's own rendering and attribution untouched */
+.rating-slot:empty { display: none; }
+.rating-slot { margin: 2px 0 0; }
+.rating-slot gmp-place-details-compact { display: block; width: 100%; max-width: 300px; }
+.reviews-host { margin-top: -6px; }
+.reviews-host:empty { display: none; }
+.g-actions { display: contents; }
