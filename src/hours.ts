@@ -21,8 +21,13 @@ function hm(d: Date) {
 }
 function when(d: Date, now: Date) {
   if (d.toDateString() === now.toDateString()) return hm(d);
+  // More than ~6 days away (e.g. seasonal places): show the date, a bare weekday would read as "this week".
+  if (d.getTime() - now.getTime() > 6 * 864e5) return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   const day = d.toLocaleDateString('en-GB', { weekday: 'short' });
   return `${day} ${hm(d)}`;
+}
+export function untilLabel(d: Date) {
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
 
 export interface HoursInfo {
@@ -65,7 +70,7 @@ export async function computeOpenMap(items: { id: string; hours?: string }[]): P
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export interface WeekDay { label: string; text: string; today: boolean }
-export type WeekHours = { kind: 'table'; days: WeekDay[]; todayText: string } | { kind: 'raw'; raw: string };
+export type WeekHours = { kind: 'table'; days: WeekDay[]; todayText: string } | { kind: 'raw'; raw: string } | { kind: 'season'; text: string };
 
 /** This week's real opening times (Europe/Berlin), Mon..Sun, seasonal rules already resolved. */
 export async function weekHours(hours: string): Promise<WeekHours> {
@@ -101,6 +106,11 @@ export async function weekHours(hours: string): Promise<WeekHours> {
     }
     const today = (now.getDay() + 6) % 7;
     const days = DAYS.map((label, d) => ({ label, text: texts[d].join(', ') || 'Closed', today: d === today }));
+    if (days.every((x) => x.text === 'Closed')) {
+      // Whole week closed (seasonal or long break): one line with the reopening date instead of 7 "Closed" rows.
+      const next = oh.getNextChange(now);
+      return { kind: 'season', text: next ? `Closed until ${untilLabel(next)}` : 'Closed' };
+    }
     if (days.every((x) => x.text === 'Open 24 hours')) return { kind: 'table', days, todayText: 'Open 24 hours' };
     return { kind: 'table', days, todayText: days[today].text };
   } catch {

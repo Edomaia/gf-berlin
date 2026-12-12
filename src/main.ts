@@ -260,6 +260,7 @@ function renderList() {
 }
 
 function hoursRow(w: WeekHours) {
+  if (w.kind === 'season') return h('div', { class: 'fact' }, h('span', { class: 'k' }, 'Hours'), h('span', { class: 'v' }, w.text));
   if (w.kind === 'raw') {
     return h('div', { class: 'fact' }, h('span', { class: 'k' }, 'Hours'), h('span', { class: 'v' },
       h('span', { class: 'raw-hours' }, w.raw), h('span', { class: 'hours-note' }, 'Hours from OpenStreetMap')));
