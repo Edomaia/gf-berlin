@@ -7,7 +7,7 @@ import {
 } from './data';
 import { looksLikeAddress, norm, photon, searchPlaces, type Geo } from './search';
 import { decodeIds, encodeIds, loadSaved, persistSaved } from './store';
-import { computeOpenMap, hoursInfo } from './hours';
+import { computeOpenMap, hoursInfo, weekHours, type WeekHours } from './hours';
 import { googleEnabled, googleRating, googleReviews } from './google';
 import type { Filters, Mode, Place } from './types';
 
@@ -259,6 +259,21 @@ function renderList() {
   body.replaceChildren(...(content.filter(Boolean) as Node[]));
 }
 
+function hoursRow(w: WeekHours) {
+  if (w.kind === 'raw') {
+    return h('div', { class: 'fact' }, h('span', { class: 'k' }, 'Hours'), h('span', { class: 'v' },
+      h('span', { class: 'raw-hours' }, w.raw), h('span', { class: 'hours-note' }, 'Hours from OpenStreetMap')));
+  }
+  const tableWrap = h('div', { class: 'hours-table' }, h('div', { class: 'hours-inner' },
+    w.days.map((d) => h('div', { class: `hday${d.today ? ' today' : ''}` }, h('span', {}, d.label), h('span', { class: 't' }, d.text)))));
+  const btn = h('button', { class: 'fact hours-toggle', 'aria-expanded': 'false', onclick: () => {
+    const o = btn.getAttribute('aria-expanded') !== 'true';
+    btn.setAttribute('aria-expanded', String(o));
+    tableWrap.classList.toggle('open', o);
+  } }, h('span', { class: 'k' }, 'Hours'), h('span', { class: 'v' }, w.todayText === 'Open 24 hours' ? w.todayText : w.todayText === 'Closed' ? 'Closed today' : `Today ${w.todayText}`), icon('chev'));
+  return h('div', { class: 'hours-wrap' }, btn, tableWrap);
+}
+
 function rowItem(p: Place) {
   const km = origin ? dist(p) : null;
   return h('li', { class: 'item' },
@@ -347,7 +362,10 @@ function renderPlace(p: Place) {
     status.className = `status ${info.state}`;
     status.lastChild!.textContent = info.text;
   });
+  const hoursSlot = h('div', { class: 'hours-slot' });
+  if (p.hours) weekHours(p.hours).then((w) => { if (selectedId === p.id) hoursSlot.replaceChildren(hoursRow(w)); });
   const facts = h('div', { class: 'facts' },
+    hoursSlot,
     h('div', { class: 'fact' }, h('span', { class: 'k' }, 'Address'), h('span', { class: 'v' }, addr)),
     km !== null && h('div', { class: 'fact' }, h('span', { class: 'k' }, 'Distance'), h('span', { class: 'v' }, fmtDistance(km), h('span', { class: 'walk' }, ` · ${walkMin(km)} min walk`))),
     p.website && h('a', { class: 'fact', href: ext(p.website), target: '_blank', rel: 'noopener' }, h('span', { class: 'k' }, 'Website'), h('span', { class: 'v' }, p.website.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, ''))),
@@ -357,7 +375,6 @@ function renderPlace(p: Place) {
     h('div', { class: 'place' },
       h('div', { class: 'badges' }, badges(p).map((b) => h('span', { class: `badge ${b.cls}` }, b.text))),
       status,
-      p.hours && h('div', { class: 'raw-hours' }, p.hours),
       facts,
       h('a', { class: 'btn primary block', href: `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}`, target: '_blank', rel: 'noopener' }, 'Directions'),
       h('div', { class: 'text-actions' },

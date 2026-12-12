@@ -62,3 +62,49 @@ export async function computeOpenMap(items: { id: string; hours?: string }[]): P
   }
   return out;
 }
+
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+export interface WeekDay { label: string; text: string; today: boolean }
+export type WeekHours = { kind: 'table'; days: WeekDay[]; todayText: string } | { kind: 'raw'; raw: string };
+
+/** This week's real opening times (Europe/Berlin), Mon..Sun, seasonal rules already resolved. */
+export async function weekHours(hours: string): Promise<WeekHours> {
+  const raw: WeekHours = { kind: 'raw', raw: hours };
+  try {
+    const OH = await loadHoursLib();
+    const oh = new OH(hours, NOM, { locale: 'en' });
+    const now = berlinNow();
+    const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+    const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+    const end = addDays(mon, 7);
+    const ivs: [Date, Date, boolean][] = oh.getOpenIntervals(addDays(mon, -1), addDays(end, 1)).map((i: any[]) => [i[0], i[1], !!i[2]]);
+    if (ivs.some((i) => i[2]) || oh.getUnknown(now)) return raw;
+    const segs: { s: number; e: number }[][] = Array.from({ length: 7 }, () => []); // minutes within day, e up to 1440
+    for (let d = 0; d < 7; d++) {
+      const d0 = addDays(mon, d).getTime(), d1 = addDays(mon, d + 1).getTime();
+      for (const [a, b] of ivs) {
+        const s = Math.max(a.getTime(), d0), e = Math.min(b.getTime(), d1);
+        if (e > s) segs[d].push({ s: Math.round((s - d0) / 6e4), e: d1 - d0 === e - d0 ? 1440 : Math.round((e - d0) / 6e4) });
+      }
+    }
+    // overnight: yesterday ends at 24:00 and today starts at 00:00 -> show it on yesterday's row
+    const texts: string[][] = segs.map(() => []);
+    const skipFirst = new Set<number>();
+    for (let d = 0; d < 7; d++) {
+      const f = (m: number) => `${pad(Math.floor(m / 60) % 24)}:${pad(m % 60)}`;
+      const list = segs[d].map((x, k) => ({ ...x, k })).filter((x) => !(k0(skipFirst, d) && x.k === 0 && x.s === 0));
+      for (const x of list) {
+        let e = x.e;
+        if (x.e === 1440 && x.s !== 0 && d < 6 && segs[d + 1][0]?.s === 0) { e = segs[d + 1][0].e; skipFirst.add(d + 1); }
+        texts[d].push(x.s === 0 && x.e === 1440 ? 'Open 24 hours' : `${f(x.s)}–${f(e)}`);
+      }
+    }
+    const today = (now.getDay() + 6) % 7;
+    const days = DAYS.map((label, d) => ({ label, text: texts[d].join(', ') || 'Closed', today: d === today }));
+    if (days.every((x) => x.text === 'Open 24 hours')) return { kind: 'table', days, todayText: 'Open 24 hours' };
+    return { kind: 'table', days, todayText: days[today].text };
+  } catch {
+    return raw;
+  }
+}
+const k0 = (s: Set<number>, d: number) => s.has(d);

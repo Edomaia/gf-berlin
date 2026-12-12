@@ -22,6 +22,7 @@ const PATHS: Record<string, string> = {
   close: '<path d="m6 6 8 8M14 6l-8 8"/>',
   locate: '<circle cx="10" cy="10" r="3"/><path d="M10 2v3M10 15v3M2 10h3M15 10h3"/>',
   back: '<path d="M12 4 6 10l6 6"/>',
+  chev: '<path d="m6 8 4 4 4-4"/>',
   sliders: '<path d="M3 6h8M15 6h2M3 14h2M9 14h8"/><circle cx="13" cy="6" r="2"/><circle cx="7" cy="14" r="2"/>',
 };
 export function icon(name: string): SVGSVGElement {

@@ -171,10 +171,27 @@ a { color: inherit; }
 .place .status.open i { background: var(--good); }
 .place .status.closed i { background: var(--bad); }
 .place .status.open { color: var(--good); }
-.place .raw-hours { font-size: 12.5px; color: var(--muted); margin-top: -8px; padding-left: 16px; }
+.hours-slot:empty { display: none; }
+.hours-slot + .fact, .hours-slot:not(:empty) + .fact { border-top: 1px solid var(--line); }
+.hours-wrap { display: flex; flex-direction: column; }
+.hours-toggle { width: 100%; text-align: left; font-size: 15px; align-items: center; }
+.hours-toggle .icon { width: 16px; height: 16px; color: var(--muted); transition: transform 0.22s var(--ease); }
+.hours-toggle[aria-expanded='true'] .icon { transform: rotate(180deg); }
+.hours-table { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.24s var(--ease); }
+.hours-table.open { grid-template-rows: 1fr; }
+.hours-inner { overflow: hidden; min-height: 0; padding: 0 14px; }
+.hours-table.open .hours-inner { padding-bottom: 8px; }
+.hday { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 15px; font-variant-numeric: tabular-nums; border-top: 1px solid var(--line); }
+.hday:first-child { border-top: 0; }
+.hday .t { text-align: right; color: var(--text); }
+.hday.today { font-weight: 650; }
+.raw-hours { display: block; font-size: 13.5px; color: var(--muted); overflow-wrap: anywhere; }
+.hours-note { display: block; font-size: 11.5px; color: var(--muted); opacity: 0.8; margin-top: 4px; }
+@media (prefers-reduced-motion: reduce) { .hours-table, .hours-toggle .icon { transition: none; } }
 .facts { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; }
 .fact { display: flex; gap: 12px; padding: 12px 14px; min-height: 44px; align-items: baseline; text-decoration: none; }
-.fact + .fact { border-top: 1px solid var(--line); }
+.fact + .fact, .hours-slot:not(:empty) + .fact { border-top: 1px solid var(--line); }
+.hours-wrap + .fact { border-top: 1px solid var(--line); }
 .fact .k { width: 64px; flex: none; color: var(--muted); font-size: 13px; }
 .fact .v { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 a.fact:hover .v { text-decoration: underline; text-underline-offset: 2px; }
