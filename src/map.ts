@@ -9,7 +9,7 @@ export const COLORS = { both: '#12a150', gf: '#f59e0b', df: '#7c5cff' };
 const EMPTY = { type: 'FeatureCollection', features: [] } as GeoJSON.FeatureCollection;
 
 export interface MapApi {
-  map: maplibregl.Map;
+  map: maplibregl.Map | null;
   setPlaces(places: Place[], saved: Set<string>): void;
   setSelected(p: Place | null): void;
   setGeo(p: { lon: number; lat: number } | null): void;
@@ -31,10 +31,12 @@ function circlePoly(lon: number, lat: number, meters: number): GeoJSON.Feature {
 export function createMap(
   container: string,
   onPick: (id: string) => void,
-  onReady: () => void,
+  onError: (kind: 'webgl' | 'tiles') => void,
 ): MapApi {
   const mq = matchMedia('(prefers-color-scheme: dark)');
-  const map = new maplibregl.Map({
+  let map: maplibregl.Map;
+  try {
+    map = new maplibregl.Map({
     container,
     style: mq.matches ? STYLE_DARK : STYLE_LIGHT,
     center: [13.405, 52.515],
@@ -46,7 +48,12 @@ export function createMap(
     pitchWithRotate: false,
     touchPitch: false,
     fadeDuration: 100,
-  });
+    });
+  } catch {
+    const noop = () => {};
+    onError('webgl');
+    return { map: null, isDark: () => mq.matches, setPlaces: noop, setSelected: noop, setGeo: noop, setUser: noop };
+  }
   map.touchZoomRotate.disableRotation();
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
 
@@ -75,7 +82,7 @@ export function createMap(
       id: 'clusters', type: 'circle', source: 'places', filter: ['has', 'point_count'],
       paint: {
         'circle-color': ink, 'circle-opacity': 0.92,
-        'circle-radius': ['step', ['get', 'point_count'], 15, 10, 18, 50, 22, 200, 27],
+        'circle-radius': ['step', ['coalesce', ['get', 'point_count'], 0], 15, 10, 18, 50, 22, 200, 27],
         'circle-stroke-width': 3, 'circle-stroke-color': ring, 'circle-stroke-opacity': 0.9,
       },
     });
@@ -108,7 +115,7 @@ export function createMap(
   }
 
   map.on('style.load', addLayers);
-  map.on('load', onReady);
+  map.on('error', (e) => { if ((e.error as any)?.name !== 'AbortError') onError('tiles'); });
   mq.addEventListener('change', () => map.setStyle(mq.matches ? STYLE_DARK : STYLE_LIGHT));
 
   map.on('click', (e) => {

@@ -103,7 +103,7 @@ async function ensureOpen() {
 function metrics() {
   const hgt = sheet.offsetHeight;
   const peek = Math.min(hgt, head.offsetHeight + probe.offsetHeight + 2);
-  return { hgt, peek, half: Math.min(hgt, Math.round(innerHeight * (view === 'place' ? 0.62 : 0.52))), full: hgt };
+  return { hgt, peek, half: Math.min(hgt, Math.max(peek, Math.min(Math.round(innerHeight * (view === 'place' ? 0.62 : 0.52)), innerHeight - 250))), full: hgt };
 }
 function vis(state: SheetState) {
   return metrics()[state];
@@ -252,7 +252,7 @@ function renderList() {
 function rowItem(p: Place) {
   const km = origin ? dist(p) : null;
   return h('li', { class: 'item' },
-    h('button', { class: 'row', onclick: () => select(p.id, { fly: true }) },
+    h('button', { class: 'row', 'data-id': p.id, onclick: () => select(p.id, { fly: true }) },
       h('span', { class: 'pin', style: `background:${COLORS[p.cat]}` }),
       h('span', { class: 'main' },
         h('div', { class: 't' }, p.name),
@@ -276,8 +276,10 @@ function shareBtn() {
         b.textContent = 'Link copied';
         setTimeout(() => (b.textContent = 'Share my list'), 2200);
       }
-    } catch {
-      b.textContent = url;
+    } catch (e) {
+      if ((e as Error)?.name === 'AbortError') return; // user closed the share sheet
+      b.textContent = 'Share my list';
+      prompt('Copy this link to share your list', url);
     }
   });
   return b;
@@ -339,7 +341,7 @@ function renderPlace(p: Place) {
     h('div', { class: 'fact' }, h('span', { class: 'k' }, 'Address'), h('span', { class: 'v' }, addr)),
     km !== null && h('div', { class: 'fact' }, h('span', { class: 'k' }, 'Distance'), h('span', { class: 'v' }, fmtDistance(km), h('span', { class: 'walk' }, ` · ${walkMin(km)} min walk`))),
     p.website && h('a', { class: 'fact', href: ext(p.website), target: '_blank', rel: 'noopener' }, h('span', { class: 'k' }, 'Website'), h('span', { class: 'v' }, p.website.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, ''))),
-    p.phone && h('a', { class: 'fact', href: `tel:${p.phone.replace(/[^+\d]/g, '')}` }, h('span', { class: 'k' }, 'Phone'), h('span', { class: 'v' }, p.phone)),
+    ...(p.phone ? p.phone.split(';').map((x) => x.trim()).filter(Boolean) : []).map((num, i) => h('a', { class: 'fact', href: `tel:${num.replace(/[^+\d]/g, '')}` }, h('span', { class: 'k' }, i ? '' : 'Phone'), h('span', { class: 'v' }, num))),
   );
   body.replaceChildren(
     h('div', { class: 'place' },
@@ -362,28 +364,37 @@ function renderPlace(p: Place) {
 
 /* ---------- selection ---------- */
 function mapPadding() {
-  return desktop() ? { top: 40, bottom: 40, left: 440, right: 40 } : { top: 130, bottom: Math.round(innerHeight * (view === 'place' ? 0.62 : 0.52)), left: 20, right: 20 };
+  return desktop() ? { top: 40, bottom: 40, left: 440, right: 40 } : { top: innerHeight < 500 ? 120 : 130, bottom: metrics().half, left: 20, right: 20 };
 }
-function select(id: string, opt: { fly?: boolean } = {}) {
+function select(id: string, opt: { fly?: boolean; push?: boolean } = {}) {
   const p = byId.get(id);
   if (!p) return;
-  if (view !== 'place') prevView = view === 'saved' ? 'saved' : 'list';
+  const opening = view !== 'place';
+  if (opening) prevView = view === 'saved' ? 'saved' : 'list';
   selectedId = id;
   view = 'place';
-  history.replaceState(null, '', `#place=${id}`);
+  if (opening && opt.push !== false) history.pushState({ place: 1 }, '', `#place=${id}`);
+  else history.replaceState(history.state, '', `#place=${id}`);
   api.setSelected(p);
   closeResults();
   renderSheet();
   setSheet(desktop() ? 'full' : sheetState === 'full' ? 'full' : 'half');
-  if (opt.fly !== false) api.map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(api.map.getZoom(), 15.5), padding: mapPadding(), duration: 700, essential: true });
+  (head.querySelector('[aria-label="Back"]') as HTMLElement | null)?.focus({ preventScroll: true });
+  if (opt.fly !== false) api.map?.flyTo({ center: [p.lon, p.lat], zoom: Math.max(api.map.getZoom(), 15.5), padding: mapPadding(), duration: 700, essential: true });
 }
 function closePlace() {
+  if (history.state?.place) history.back(); // popstate closes the view, so system Back behaves the same
+  else closePlaceView();
+}
+function closePlaceView() {
+  const was = selectedId;
   selectedId = null;
   view = prevView;
   history.replaceState(null, '', location.pathname + location.search);
   api.setSelected(null);
   renderSheet();
-  api.map.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 300 });
+  if (was) (body.querySelector(`.row[data-id="${CSS.escape(was)}"]`) as HTMLElement | null)?.focus({ preventScroll: true });
+  api.map?.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 300 });
 }
 
 /* ---------- search ---------- */
@@ -480,11 +491,16 @@ function onInput() {
   if (norm(text).length >= 3) {
     geoState = 'loading';
     geoTimer = window.setTimeout(async () => {
-      geoCtl = new AbortController();
+      const ctl = (geoCtl = new AbortController());
+      let timedOut = false;
+      const to = setTimeout(() => { timedOut = true; ctl.abort(); }, 5000);
       try {
-        geoResults = await photon(text, geoCtl.signal);
+        geoResults = await photon(text, ctl.signal);
       } catch {
-        return; // aborted or offline: quiet
+        if (ctl.signal.aborted && !timedOut) return; // superseded by newer input
+        geoResults = []; // offline, failed or slow: stop the spinner, place results stay
+      } finally {
+        clearTimeout(to);
       }
       geoState = 'done';
       if (q.value.trim() === text) renderResults();
@@ -498,8 +514,8 @@ function pickGeo(g: Geo) {
   origin = { lat: g.lat, lon: g.lon, label: g.name };
   sortByDistance = true;
   api.setGeo(g);
-  api.map.flyTo({ center: [g.lon, g.lat], zoom: 15, padding: mapPadding(), duration: 700 });
-  if (view === 'place') closePlace();
+  api.map?.flyTo({ center: [g.lon, g.lat], zoom: 15, padding: mapPadding(), duration: 700 });
+  if (view === 'place') closePlaceView();
   showBanner(`Nearest places to ${g.name}`, [{ label: 'Clear', fn: () => { origin = null; sortByDistance = false; api.setGeo(null); q.value = ''; clearBanner(); renderSheet(); } }]);
   renderSheet();
   setSheet(desktop() ? 'full' : 'half');
@@ -522,6 +538,7 @@ addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); q.focus(); }
   else if (e.key === '/' && !typing) { e.preventDefault(); q.focus(); }
   else if (e.key === 'Escape' && !$('#dialog').hidden) closeDialog();
+  else if (e.key === 'Escape' && view === 'place' && !typing) closePlace();
 });
 $('#kbd').textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
 // while typing (mobile keyboard up) the peek sheet, locate and credits would float mid-screen: tuck them away
@@ -558,12 +575,18 @@ function locate() {
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       locateBtn.classList.remove('busy');
+      const { latitude: la, longitude: lo } = pos.coords;
+      if (lo < 13.088 || lo > 13.761 || la < 52.338 || la > 52.676) {
+        locateBtn.setAttribute('aria-pressed', 'false');
+        showBanner("You're outside Berlin, showing the city.", [{ label: 'OK', fn: clearBanner }], 6000);
+        return;
+      }
       locateBtn.setAttribute('aria-pressed', 'true');
       origin = { lat: pos.coords.latitude, lon: pos.coords.longitude, label: 'you', acc: pos.coords.accuracy };
       sortByDistance = true;
       api.setGeo(null);
       api.setUser({ lon: origin.lon, lat: origin.lat, acc: pos.coords.accuracy });
-      api.map.flyTo({ center: [origin.lon, origin.lat], zoom: 15, padding: mapPadding(), duration: 800 });
+      api.map?.flyTo({ center: [origin.lon, origin.lat], zoom: 15, padding: mapPadding(), duration: 800 });
       clearBanner();
       shown = PAGE;
       renderSheet();
@@ -582,11 +605,16 @@ let lastFocus: HTMLElement | null = null;
 function openDialog() {
   lastFocus = document.activeElement as HTMLElement;
   dialog.hidden = false;
+  setBackgroundInert(true);
   renderDialog();
   panel.focus();
 }
+function setBackgroundInert(on: boolean) {
+  for (const el of Array.from(app.children)) if (el !== dialog) (el as HTMLElement).inert = on;
+}
 function closeDialog() {
   dialog.hidden = true;
+  setBackgroundInert(false);
   lastFocus?.focus?.();
 }
 $('#dialogBackdrop').addEventListener('click', closeDialog);
@@ -617,10 +645,15 @@ function renderDialog() {
 
 /* ---------- hash routing ---------- */
 function handleHash() {
-  const hash = decodeURIComponent(location.hash.slice(1));
+  let hash = '';
+  try { hash = decodeURIComponent(location.hash.slice(1)); } catch { return; }
   if (hash.startsWith('place=')) {
     const id = hash.slice(6);
-    if (byId.has(id)) select(id, { fly: true });
+    if (byId.has(id)) { if (id !== selectedId) select(id, { fly: true, push: false }); }
+    else {
+      history.replaceState(null, '', location.pathname + location.search);
+      showBanner('Place not found. It may have been removed from the map.', [{ label: 'OK', fn: clearBanner }], 6000);
+    }
   } else if (hash.startsWith('saved=')) {
     const ids = decodeIds(hash.slice(6)).filter((id) => byId.has(id));
     history.replaceState(null, '', location.pathname + location.search);
@@ -642,22 +675,39 @@ function handleHash() {
   }
 }
 addEventListener('hashchange', handleHash);
+addEventListener('popstate', () => { if (view === 'place' && !location.hash.startsWith('#place=')) closePlaceView(); });
 
 /* ---------- boot ---------- */
 renderChips();
 wireDrag();
 addEventListener('resize', layoutSheet);
-(async () => {
-  let mapReady: () => void;
-  const ready = new Promise<void>((r) => (mapReady = r));
-  api = createMap('map', (id) => select(id, { fly: true }), () => mapReady());
-  const data = await loadPlaces();
-  places = data;
+let tilesWarned = false;
+function mapError(kind: 'webgl' | 'tiles') {
+  if (kind === 'tiles') {
+    if (tilesWarned) return;
+    tilesWarned = true;
+    showBanner('Map tiles unavailable. The list and search still work.', [{ label: 'OK', fn: clearBanner }], 8000);
+  } else showBanner('The map needs WebGL, which this browser has turned off. The list and search still work.', [{ label: 'OK', fn: clearBanner }]);
+}
+api = createMap('map', (id) => select(id, { fly: true }), mapError);
+async function boot() {
+  clearBanner();
+  head.replaceChildren(h('div', { class: 'head-row' }, h('div', { class: 'head-title' }, 'Loading places')));
+  body.replaceChildren();
+  setSheet(desktop() ? 'full' : 'peek');
+  try {
+    places = await loadPlaces();
+  } catch {
+    head.replaceChildren(h('div', { class: 'head-row' }, h('div', { class: 'head-title' }, 'Places did not load')));
+    showBanner('Could not load the places. Check your connection and try again.', [{ label: 'Retry', primary: true, fn: boot }]);
+    return;
+  }
   for (const p of places) byId.set(p.id, p);
+  const kept = [...new Set(saved)].filter((id) => byId.has(id));
+  if (kept.length !== saved.length) { saved = kept; persistSaved(saved); }
   applyFilters();
   renderSheet();
   setSheet(desktop() ? 'full' : 'peek');
-  await ready;
-  api.setPlaces(visible, new Set(saved));
   handleHash();
-})();
+}
+boot();

@@ -50,7 +50,8 @@ export function typeLabel(t: string): string {
 }
 
 export async function loadPlaces(): Promise<Place[]> {
-  const res = await fetch('/places.geojson');
+  const res = await fetch('/places.geojson', { signal: AbortSignal.timeout(20000) });
+  if (!res.ok) throw new Error(`places ${res.status}`);
   const json = await res.json();
   return json.features.map((f: any): Place => {
     const p = f.properties;
@@ -127,7 +128,10 @@ export function distanceKm(aLat: number, aLon: number, bLat: number, bLon: numbe
 }
 
 export function fmtDistance(km: number): string {
-  return km < 1 ? `${Math.round(km * 10) * 100} m` : `${km.toFixed(km < 10 ? 1 : 0)} km`;
+  const m = Math.max(10, Math.round((km * 1000) / 10) * 10);
+  if (m < 1000) return `${m} m`;
+  const k = m / 1000;
+  return `${k.toFixed(k < 10 ? 1 : 0)} km`;
 }
 
 export function badges(p: Place): { text: string; cls: 'gf' | 'df' }[] {

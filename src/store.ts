@@ -27,11 +27,11 @@ export function encodeIds(ids: string[]): string {
 }
 
 export function decodeIds(s: string): string[] {
-  return s
+  return [...new Set(s
     .split(',')
     .map((x) => {
       const m = /^([nwr])(\d+)$/.exec(x.trim());
       return m ? `${LONG[m[1]]}/${m[2]}` : '';
     })
-    .filter(Boolean);
+    .filter(Boolean))];
 }

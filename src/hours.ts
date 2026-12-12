@@ -6,6 +6,13 @@ export function loadHoursLib() {
   return (lib ??= import('opening_hours').then((m: any) => m.default ?? m));
 }
 
+/** A Date whose local fields show Europe/Berlin wall-clock time, whatever the viewer's timezone. */
+export function berlinNow(): Date {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(new Date());
+  const g = (t: string) => Number(parts.find((x) => x.type === t)!.value);
+  return new Date(g('year'), g('month') - 1, g('day'), g('hour'), g('minute'), g('second'));
+}
+
 function pad(n: number) {
   return String(n).padStart(2, '0');
 }
@@ -28,7 +35,7 @@ export async function hoursInfo(hours: string | undefined): Promise<HoursInfo> {
   try {
     const OH = await loadHoursLib();
     const oh = new OH(hours, NOM, { locale: 'en' });
-    const now = new Date();
+    const now = berlinNow();
     const next = oh.getNextChange(now);
     if (oh.getUnknown(now)) return { state: 'unknown', text: 'Hours vary, check ahead' };
     if (oh.getState(now)) {
@@ -42,7 +49,7 @@ export async function hoursInfo(hours: string | undefined): Promise<HoursInfo> {
 
 export async function computeOpenMap(items: { id: string; hours?: string }[]): Promise<Map<string, boolean>> {
   const OH = await loadHoursLib();
-  const now = new Date();
+  const now = berlinNow();
   const out = new Map<string, boolean>();
   for (const it of items) {
     if (!it.hours) continue;
