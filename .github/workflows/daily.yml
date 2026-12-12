@@ -40,13 +40,13 @@ jobs:
       - run: npm ci
       - run: npm run build
 
-      - name: Deploy to Cloudflare Workers (static assets)
+      - name: Deploy to Cloudflare Pages (gfberlin.pages.dev)
         if: env.CF_TOKEN != ''
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ env.CF_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: deploy
+          command: pages deploy dist --project-name gfberlin --branch main
 
       - name: Keepalive (GitHub disables crons after 60 days without repo activity)
         if: github.event_name == 'schedule'
