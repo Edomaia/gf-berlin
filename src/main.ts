@@ -5,7 +5,7 @@ import {
   CUISINE_GROUPS, MORE_KEY, TYPE_GROUPS, activeFilterCount, badges, cuisineLabel, defaultFilters,
   distanceKm, facetCounts, fmtDistance, loadPlaces, matches, typeLabel,
 } from './data';
-import { norm, photon, searchPlaces, type Geo } from './search';
+import { looksLikeAddress, norm, photon, searchPlaces, type Geo } from './search';
 import { decodeIds, encodeIds, loadSaved, persistSaved } from './store';
 import { computeOpenMap, hoursInfo } from './hours';
 import { googleEnabled, googleRating, googleReviews } from './google';
@@ -45,7 +45,7 @@ function modeLabel(m: Mode) {
 }
 function applyFilters() {
   visible = places.filter((p) => matches(p, filters, openMap));
-  api?.setPlaces(visible, new Set(saved));
+  api?.setPlaces(visible, new Set(saved), filters.mode);
 }
 function ranked(list: Place[]): Place[] {
   const rank = (p: Place) => {
@@ -76,6 +76,10 @@ function renderChips() {
     chip('Open now', filters.openNow, () => toggleOpen()),
     chip('No supermarkets', filters.noShops, () => change(() => (filters.noShops = !filters.noShops))),
   );
+}
+function resetFilters() {
+  listQuery = null;
+  change(() => { Object.assign(filters, { dedicated: false, noShops: false, openNow: false }); filters.types.clear(); filters.cuisines.clear(); });
 }
 function setMode(m: Mode) {
   change(() => (filters.mode = m));
@@ -196,7 +200,7 @@ function starBtn(id: string) {
 function toggleSave(id: string) {
   saved = saved.includes(id) ? saved.filter((x) => x !== id) : [id, ...saved];
   persistSaved(saved);
-  api.setPlaces(visible, new Set(saved));
+  api.setPlaces(visible, new Set(saved), filters.mode);
   renderSheet();
 }
 
@@ -212,15 +216,17 @@ function renderSheet() {
 
 function renderList() {
   const isSaved = view === 'saved';
-  const list = isSaved ? saved.map((id) => byId.get(id)).filter(Boolean) as Place[] : visible;
-  const rows = isSaved ? (sortByDistance && origin ? [...list].sort((a, b) => dist(a) - dist(b)) : list) : ranked(list);
+  const searching = !isSaved && !!listQuery;
+  const list = isSaved ? saved.map((id) => byId.get(id)).filter(Boolean) as Place[] : searching ? searchPlaces(places, listQuery!, 2000, (p) => (matches(p, filters, openMap) ? 1000 : 0)) : visible;
+  const rows = isSaved ? (sortByDistance && origin ? [...list].sort((a, b) => dist(a) - dist(b)) : list) : searching ? (sortByDistance && origin ? [...list].sort((a, b) => dist(a) - dist(b)) : list) : ranked(list);
   const fc = activeFilterCount(filters);
-  const title = isSaved ? `Saved` : `${list.length} ${list.length === 1 ? 'place' : 'places'}`;
+  const title = isSaved ? `Saved` : searching ? `${list.length} for “${listQuery}”` : `${list.length} ${list.length === 1 ? 'place' : 'places'}`;
   head.replaceChildren(
     h('button', { class: 'grabber', 'aria-label': 'Resize list', onclick: cycle }),
     h('div', { class: 'head-row' },
       h('div', { class: 'head-title' }, title, !isSaved && h('small', {}, modeLabel(filters.mode))),
-      !isSaved && h('div', { class: 'legend' },
+      searching && h('button', { class: 'text-btn strong', onclick: () => { listQuery = null; q.value = ''; shown = PAGE; clearBtn.hidden = true; renderSheet(); } }, 'Clear'),
+      !isSaved && !searching && h('div', { class: 'legend' },
         h('span', {}, h('i', { style: `background:${COLORS.both}` }), 'GF + DF'),
         h('span', {}, h('i', { style: `background:${COLORS.gf}` }), 'GF'),
         h('span', {}, h('i', { style: `background:${COLORS.df}` }), 'DF'),
@@ -240,7 +246,8 @@ function renderList() {
   if (!rows.length) {
     content.push(h('div', { class: 'empty' },
       h('strong', {}, isSaved ? 'Nothing saved yet' : 'No places match'),
-      isSaved ? 'Tap the star on a place to keep it here. No account needed.' : 'Try removing a filter.'));
+      isSaved ? 'Tap the star on a place to keep it here. No account needed.' : 'Try removing a filter.',
+      !isSaved && h('button', { class: 'btn soft', style: 'margin-top:12px', onclick: resetFilters }, 'Reset filters')));
   } else {
     content.push(h('ul', { class: 'list' }, rows.slice(0, shown).map(rowItem)));
     if (rows.length > shown) content.push(h('div', { class: 'more' }, h('button', { class: 'text-btn strong', onclick: () => { shown += PAGE; renderSheet(); } }, `Show ${Math.min(PAGE, rows.length - shown)} more`)));
@@ -406,6 +413,7 @@ let active = 0;
 let geoResults: Geo[] = [];
 let geoTimer: number | undefined;
 let geoCtl: AbortController | undefined;
+let listQuery: string | null = null;
 let geoState: 'idle' | 'loading' | 'done' = 'idle';
 
 function closeResults() {
@@ -443,10 +451,15 @@ function renderResults() {
     resultsEl.replaceChildren(...nodes);
     return;
   }
-  const found = searchPlaces(places, text, 5, (p) => (matches(p, filters, openMap) ? 14 : 0));
+  const all = searchPlaces(places, text, 5000, (p) => (matches(p, filters, openMap) ? 1000 : 0));
+  const inF = all.filter((p) => matches(p, filters, openMap));
+  const outF = all.filter((p) => !matches(p, filters, openMap));
+  const found = [...inF.slice(0, 5), ...outF.slice(0, inF.length >= 5 ? 0 : Math.min(3, 5 - inF.length))];
+  const outStart = Math.min(inF.length, 5);
   for (const p of found) items.push({ kind: 'place', p });
-  if (found.length) nodes.push(h('div', { class: 'group' }, 'Places'));
   found.forEach((p, i) => {
+    if (i === 0) nodes.push(h('div', { class: 'group' }, outStart === 0 ? 'Outside your filter' : 'Places'));
+    else if (i === outStart) nodes.push(h('div', { class: 'group' }, 'Outside your filter'));
     nodes.push(h('button', {
       class: 'res', role: 'option', id: `r${i}`, 'aria-selected': String(i === active),
       onpointerdown: (e: Event) => e.preventDefault(), onclick: () => select(p.id, { fly: true }),
@@ -459,6 +472,9 @@ function renderResults() {
         h('div', { class: 'badges', style: 'margin-top:4px' }, badges(p).map((b) => h('span', { class: `badge ${b.cls}` }, b.text))),
       )));
   });
+  if (all.length > found.length) {
+    nodes.push(h('button', { class: 'res see-all', onpointerdown: (e: Event) => e.preventDefault(), onclick: () => showAll(text) }, h('span', { class: 'main' }, h('div', { class: 't' }, `See all ${all.length} results`))));
+  }
   if (norm(text).length >= 3) {
     if (geoResults.length) nodes.push(h('div', { class: 'group' }, 'Locations'));
     geoResults.forEach((g) => {
@@ -477,6 +493,15 @@ function renderResults() {
   if (active >= items.length) active = Math.max(0, items.length - 1);
   resultsEl.replaceChildren(...nodes);
 }
+function showAll(text: string) {
+  listQuery = text;
+  shown = PAGE;
+  if (view === 'place') closePlaceView();
+  view = 'list';
+  closeResults();
+  renderSheet();
+  setSheet(desktop() ? 'full' : 'half');
+}
 function setActive(i: number) {
   if (i === active) return;
   active = i;
@@ -488,7 +513,10 @@ function onInput() {
   geoCtl?.abort();
   clearTimeout(geoTimer);
   const text = q.value.trim();
-  if (norm(text).length >= 3) {
+  if (!text && origin && origin.label !== 'you') clearGeoMode();
+  if (!text && listQuery) { listQuery = null; shown = PAGE; renderSheet(); }
+  const localCount = text ? searchPlaces(places, text, 6, (p) => (matches(p, filters, openMap) ? 1000 : 0)).length : 0;
+  if (norm(text).length >= 3 && (looksLikeAddress(text) || localCount < 3)) {
     geoState = 'loading';
     geoTimer = window.setTimeout(async () => {
       const ctl = (geoCtl = new AbortController());
@@ -502,11 +530,26 @@ function onInput() {
       } finally {
         clearTimeout(to);
       }
+      geoResults = dedupeGeo(geoResults);
       geoState = 'done';
       if (q.value.trim() === text) renderResults();
     }, 320);
   } else geoState = 'idle';
   renderResults();
+}
+function dedupeGeo(list: Geo[]): Geo[] {
+  const out: Geo[] = [];
+  for (const g of list) {
+    const key = norm(g.name);
+    const same = (lat: number, lon: number, name: string) => norm(name) === key && distanceKm(g.lat, g.lon, lat, lon) < 0.05;
+    if (out.some((o) => same(o.lat, o.lon, o.name))) continue;
+    if (places.some((p) => same(p.lat, p.lon, p.name))) continue;
+    out.push(g);
+  }
+  return out.slice(0, 4);
+}
+function clearGeoMode() {
+  origin = null; sortByDistance = false; api.setGeo(null); clearBanner(); renderSheet();
 }
 function pickGeo(g: Geo) {
   q.value = g.name;
@@ -516,7 +559,7 @@ function pickGeo(g: Geo) {
   api.setGeo(g);
   api.map?.flyTo({ center: [g.lon, g.lat], zoom: 15, padding: mapPadding(), duration: 700 });
   if (view === 'place') closePlaceView();
-  showBanner(`Nearest places to ${g.name}`, [{ label: 'Clear', fn: () => { origin = null; sortByDistance = false; api.setGeo(null); q.value = ''; clearBanner(); renderSheet(); } }]);
+  showBanner(`Nearest places to ${g.name}`, [{ label: 'Clear', fn: () => { q.value = ''; clearGeoMode(); } }]);
   renderSheet();
   setSheet(desktop() ? 'full' : 'half');
 }
@@ -666,7 +709,7 @@ function handleHash() {
         saved = [...fresh, ...saved];
         persistSaved(saved);
         view = 'saved';
-        api.setPlaces(visible, new Set(saved));
+        api.setPlaces(visible, new Set(saved), filters.mode);
         clearBanner();
         renderSheet();
         setSheet('half');

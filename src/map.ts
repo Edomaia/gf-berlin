@@ -10,7 +10,7 @@ const EMPTY = { type: 'FeatureCollection', features: [] } as GeoJSON.FeatureColl
 
 export interface MapApi {
   map: maplibregl.Map | null;
-  setPlaces(places: Place[], saved: Set<string>): void;
+  setPlaces(places: Place[], saved: Set<string>, mode?: 'gf' | 'df' | 'both'): void;
   setSelected(p: Place | null): void;
   setGeo(p: { lon: number; lat: number } | null): void;
   setUser(p: { lon: number; lat: number; acc: number } | null): void;
@@ -145,13 +145,13 @@ export function createMap(
   return {
     map,
     isDark: () => mq.matches,
-    setPlaces(places, saved) {
+    setPlaces(places, saved, mode = 'gf') {
       data = {
         type: 'FeatureCollection',
         features: places.map((p) => ({
           type: 'Feature',
           geometry: { type: 'Point', coordinates: [p.lon, p.lat] },
-          properties: { id: p.id, cat: p.cat, ded: p.gfOnly || p.veganOnly ? 1 : 0, saved: saved.has(p.id) ? 1 : 0 },
+          properties: { id: p.id, cat: p.cat, ded: (mode === 'gf' ? p.gfOnly : mode === 'df' ? p.veganOnly : p.gfOnly || p.veganOnly) ? 1 : 0, saved: saved.has(p.id) ? 1 : 0 },
         })),
       };
       set('places', data);

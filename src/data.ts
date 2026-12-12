@@ -79,6 +79,7 @@ export async function loadPlaces(): Promise<Place[]> {
         street: norm(street),
         district: norm(district),
         type: norm(typeLabel(p.type)),
+        post: /\b\d{5}\b/.exec(p.address ?? '')?.[0] ?? '',
       },
     };
   });

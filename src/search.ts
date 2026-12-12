@@ -52,16 +52,27 @@ export interface Scored {
   score: number;
 }
 
+// The app's own words: matched against diet tags instead of names.
+const GF_WORDS = /\b(gluten free|glutenfrei|gluten|gf|zoliakie|coeliac|celiac)\b/g;
+const DF_WORDS = /\b(dairy free|dairyfree|laktosefrei|lactose free|lactose|laktose|vegan|df)\b/g;
+
 export function searchPlaces(places: Place[], query: string, limit = 8, boost: (p: Place) => number = () => 0): Place[] {
-  const q = norm(query);
+  let q = norm(query);
   if (!q) return [];
-  const toks = q.split(' ');
+  let wantGF = false, wantDF = false;
+  q = q.replace(GF_WORDS, () => ((wantGF = true), ' ')).replace(DF_WORDS, () => ((wantDF = true), ' ')).replace(/\bfree\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const toks = q ? q.split(' ') : [];
   const out: Scored[] = [];
   for (const p of places) {
     const h = p.hay;
-    let total = 0;
+    if (wantGF && p.gf === 'none') continue;
+    if (wantDF && !p.hasDF) continue;
+    let total = (wantGF && p.gfOnly ? 20 : 0) + (wantDF && p.veganOnly ? 20 : 0) + (wantGF || wantDF ? 1 : 0);
     let ok = true;
     for (const t of toks) {
+      if (/^\d{3,5}$/.test(t)) {
+        if (h.post.startsWith(t)) { total += 60; continue; }
+      }
       const s = Math.max(
         wordScore(t, h.nameWords, 100),
         wordScore(t, h.cuisine.split(' '), 45),
@@ -86,6 +97,8 @@ export function searchPlaces(places: Place[], query: string, limit = 8, boost: (
   return out.slice(0, limit).map((x) => x.place);
 }
 
+export const looksLikeAddress = (q: string) => /\d|(str\b|stra(ß|ss)e|platz|damm|allee|weg\b|ufer|chaussee|brücke|bruecke|ring\b)/i.test(q);
+
 export interface Geo {
   name: string;
   detail: string;
@@ -94,11 +107,14 @@ export interface Geo {
 }
 
 export async function photon(q: string, signal: AbortSignal): Promise<Geo[]> {
-  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&bbox=13.088,52.338,13.761,52.676&limit=5`;
+  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&bbox=13.088,52.338,13.761,52.676&layer=house&layer=street&layer=locality&layer=district&limit=8`;
   const res = await fetch(url, { signal });
   if (!res.ok) return [];
   const json = await res.json();
-  return (json.features ?? []).map((f: any) => {
+  return (json.features ?? []).filter((f: any) => {
+    const [lo, la] = f.geometry?.coordinates ?? [0, 0];
+    return lo >= 13.088 && lo <= 13.761 && la >= 52.338 && la <= 52.676 && (!f.properties?.state || f.properties.state === 'Berlin');
+  }).map((f: any) => {
     const p = f.properties;
     const line1 = p.name ?? [p.street, p.housenumber].filter(Boolean).join(' ');
     const street = p.name && p.street ? [p.street, p.housenumber].filter(Boolean).join(' ') : '';

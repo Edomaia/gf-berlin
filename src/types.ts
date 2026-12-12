@@ -36,6 +36,7 @@ export interface Haystack {
   street: string;
   district: string;
   type: string;
+  post: string;
 }
 
 export type Mode = 'gf' | 'df' | 'both';
