@@ -89,7 +89,7 @@ a { color: inherit; }
 .chip-sep { flex: none; width: 1px; margin: 8px 0; background: var(--line-strong); }
 
 /* search results */
-.results { max-height: min(60dvh, 460px); overflow-y: auto; overscroll-behavior: contain; border-radius: 14px; padding: 6px; background: var(--glass-strong); backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.results { position: absolute; top: 56px; left: 0; right: 0; z-index: 2; max-height: min(60dvh, 460px); overflow-y: auto; overscroll-behavior: contain; border-radius: 14px; padding: 6px; background: var(--glass-strong); backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6); border: 1px solid var(--line); box-shadow: var(--shadow); }
 .results .group { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); padding: 10px 10px 4px; }
 .res { display: flex; width: 100%; align-items: center; gap: 10px; min-height: 52px; padding: 8px 10px; border-radius: 10px; text-align: left; transition: background 0.12s; }
 .res[aria-selected='true'], .res:hover { background: var(--fill-hover); }
@@ -223,6 +223,7 @@ a.fact:hover .v { text-decoration: underline; text-underline-offset: 2px; }
   .chips { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0 0 2px; }
   .chip { height: 34px; padding: 0 12px; font-size: 13px; }
   .search { height: 44px; }
+  .results { top: 52px; }
   .kbd { display: inline-block; }
   .search input { font-size: 14px; }
   .sheet { left: 16px; right: auto; width: 400px; top: 148px; bottom: 16px; height: auto; border-radius: 16px; border-bottom: 1px solid var(--line); transform: none; transition: none; box-shadow: var(--shadow); }
@@ -254,3 +255,7 @@ a.fact:hover .v { text-decoration: underline; text-underline-offset: 2px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (min-width: 900px) { .locate { bottom: 40px; right: 12px; } }
 .fact .walk { color: var(--muted); }
+
+.chips { transition: opacity 0.18s, visibility 0.18s; }
+.sheet-full .chips { opacity: 0; visibility: hidden; }
+.banner.glass { background: var(--glass-strong); }

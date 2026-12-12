@@ -52,7 +52,7 @@ export interface Scored {
   score: number;
 }
 
-export function searchPlaces(places: Place[], query: string, limit = 8): Place[] {
+export function searchPlaces(places: Place[], query: string, limit = 8, boost: (p: Place) => number = () => 0): Place[] {
   const q = norm(query);
   if (!q) return [];
   const toks = q.split(' ');
@@ -80,7 +80,7 @@ export function searchPlaces(places: Place[], query: string, limit = 8): Place[]
     else if (h.name.startsWith(q)) total += 30;
     if (p.hasGF) total += 4;
     if (p.cat === 'both') total += 2;
-    out.push({ place: p, score: total });
+    out.push({ place: p, score: total + boost(p) });
   }
   out.sort((a, b) => b.score - a.score || a.place.name.localeCompare(b.place.name));
   return out.slice(0, limit).map((x) => x.place);

@@ -102,7 +102,7 @@ async function ensureOpen() {
 function metrics() {
   const hgt = sheet.offsetHeight;
   const peek = Math.min(hgt, head.offsetHeight + probe.offsetHeight + 2);
-  return { hgt, peek, half: Math.min(hgt, Math.round(innerHeight * 0.52)), full: hgt };
+  return { hgt, peek, half: Math.min(hgt, Math.round(innerHeight * (view === 'place' ? 0.62 : 0.52))), full: hgt };
 }
 function vis(state: SheetState) {
   return metrics()[state];
@@ -110,6 +110,7 @@ function vis(state: SheetState) {
 function setSheet(state: SheetState) {
   sheetState = state;
   sheet.dataset.state = state;
+  app.classList.toggle('sheet-full', state === 'full' && !desktop());
   layoutSheet();
 }
 function layoutSheet() {
@@ -339,7 +340,7 @@ function renderPlace(p: Place) {
 
 /* ---------- selection ---------- */
 function mapPadding() {
-  return desktop() ? { top: 40, bottom: 40, left: 440, right: 40 } : { top: 130, bottom: Math.round(innerHeight * 0.52), left: 20, right: 20 };
+  return desktop() ? { top: 40, bottom: 40, left: 440, right: 40 } : { top: 130, bottom: Math.round(innerHeight * (view === 'place' ? 0.62 : 0.52)), left: 20, right: 20 };
 }
 function select(id: string, opt: { fly?: boolean } = {}) {
   const p = byId.get(id);
@@ -409,7 +410,7 @@ function renderResults() {
     resultsEl.replaceChildren(...nodes);
     return;
   }
-  const found = searchPlaces(places, text, 8);
+  const found = searchPlaces(places, text, 5, (p) => (matches(p, filters, openMap) ? 14 : 0));
   for (const p of found) items.push({ kind: 'place', p });
   if (found.length) nodes.push(h('div', { class: 'group' }, 'Places'));
   found.forEach((p, i) => {
@@ -535,7 +536,7 @@ function locate() {
       sortByDistance = true;
       api.setGeo(null);
       api.setUser({ lon: origin.lon, lat: origin.lat, acc: pos.coords.accuracy });
-      api.map.flyTo({ center: [origin.lon, origin.lat], zoom: 15, padding: view === 'place' ? mapPadding() : desktop() ? mapPadding() : { top: 0, bottom: 0, left: 0, right: 0 }, duration: 800 });
+      api.map.flyTo({ center: [origin.lon, origin.lat], zoom: 15, padding: mapPadding(), duration: 800 });
       clearBanner();
       shown = PAGE;
       renderSheet();

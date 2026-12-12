@@ -125,7 +125,7 @@ def build():
     n_both = sum(1 for x in out if x["properties"]["gf"] != "none" and (x["properties"]["df"] or x["properties"]["vegan"] != "none"))
     print(f"wrote {len(out)} places ({n_gf} GF, {n_both} GF + DF/vegan)")
     with open(os.path.join(WORK, "count.txt"), "w") as fh:
-        fh.write(str(n_gf))
+        fh.write(str(len(out)))
 
 
 if __name__ == "__main__":

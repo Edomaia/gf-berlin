@@ -1,0 +1,32 @@
+name: Suggest or correct a place
+description: Tell us about a gluten free or dairy free place in Berlin
+labels: [place]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The map reads from OpenStreetMap. The best fix is to edit the place there (use "Fix on OpenStreetMap" in the app). If you can't, tell us here and we'll add it.
+  - type: input
+    id: name
+    attributes: { label: Place name }
+    validations: { required: true }
+  - type: input
+    id: address
+    attributes: { label: Address }
+    validations: { required: true }
+  - type: dropdown
+    id: gf
+    attributes:
+      label: Gluten free
+      options: ["Has GF options", "100% gluten free", "Limited / some items", "Not gluten free"]
+  - type: dropdown
+    id: df
+    attributes:
+      label: Dairy free / vegan
+      options: ["Dairy free options", "Vegan options", "100% vegan", "Lactose free options", "None"]
+  - type: input
+    id: link
+    attributes: { label: Website or OSM link }
+  - type: textarea
+    id: notes
+    attributes: { label: Anything else (cross contamination, source, date visited) }
