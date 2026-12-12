@@ -286,7 +286,9 @@ function shareBtn() {
     } catch (e) {
       if ((e as Error)?.name === 'AbortError') return; // user closed the share sheet
       b.textContent = 'Share my list';
-      prompt('Copy this link to share your list', url);
+      // No browser dialogs: show the link as selectable text in the banner instead.
+      showBanner(`Copy this link: ${url}`, [{ label: 'Done', fn: clearBanner }]);
+      (bannerEl.querySelector('.msg') as HTMLElement | null)?.style.setProperty('user-select', 'all');
     }
   });
   return b;
