@@ -15,6 +15,11 @@ OUT = os.path.join(ROOT, "public", "places.geojson")
 URL = "https://download.geofabrik.de/europe/germany/berlin-latest.osm.pbf"
 POS = {"yes", "only", "limited"}
 POS2 = {"yes", "only"}
+ALLOW = {"restaurant", "cafe", "fast_food", "bakery", "ice_cream", "pub", "bar", "biergarten", "food_court",
+         "supermarket", "convenience", "deli", "pastry", "confectionery", "greengrocer", "health_food", "organic",
+         "canteen", "tea", "kiosk"}
+CUISINE_FIX = {"noodles": "noodle", "italian_pizza": "pizza", "arabic": "middle_eastern", "coffe_shop": "coffee_shop"}
+RANK = {"none": 0, "limited": 1, "yes": 2, "only": 3}
 
 
 def run(*cmd):
@@ -73,6 +78,54 @@ def load_google_ids():
         return {}
 
 
+def norm_name(s):
+    import re, unicodedata
+    s = unicodedata.normalize("NFD", s.lower().replace("ß", "ss"))
+    return re.sub(r"[^a-z0-9]+", "", "".join(ch for ch in s if not unicodedata.combining(ch)))
+
+
+def meters(a, b):
+    import math
+    dy = (a[1] - b[1]) * 111320
+    dx = (a[0] - b[0]) * 111320 * math.cos(math.radians(a[1]))
+    return math.hypot(dx, dy)
+
+
+def merge_dupes(feats):
+    """Same normalised name within 60 m: keep the richest record, take the stronger diet flags."""
+    groups = {}
+    for f in feats:
+        groups.setdefault(norm_name(f["properties"]["name"]), []).append(f)
+    out = []
+    for fs in groups.values():
+        clusters = []
+        for f in fs:
+            c = f["geometry"]["coordinates"]
+            for cl in clusters:
+                if meters(c, cl[0]["geometry"]["coordinates"]) <= 60:
+                    cl.append(f)
+                    break
+            else:
+                clusters.append([f])
+        for cl in clusters:
+            best = max(cl, key=lambda f: (len(f["properties"]), f["properties"]["id"].startswith("node/")))
+            bp = best["properties"]
+            for f in cl:
+                if f is best:
+                    continue
+                o = f["properties"]
+                for k in ("gf", "vegan"):
+                    if RANK[o[k]] > RANK[bp[k]]:
+                        bp[k] = o[k]
+                bp["df"] = bp["df"] or o["df"]
+                for k, v in o.items():
+                    bp.setdefault(k, v)
+            bp["gfOnly"] = bp["gf"] == "only"
+            bp["veganOnly"] = bp["vegan"] == "only"
+            out.append(best)
+    return out
+
+
 def build():
     gids = load_google_ids()
     out = []
@@ -84,7 +137,7 @@ def build():
             f = json.loads(line)
             p = f["properties"]
             kind = "amenity" if "amenity" in p else "shop" if "shop" in p else None
-            if not kind:
+            if not kind or p[kind] not in ALLOW:
                 continue
             gf = level(p.get("diet:gluten_free"))
             vegan = level(p.get("diet:vegan"))
@@ -98,7 +151,7 @@ def build():
             street = " ".join(x for x in (p.get("addr:street"), p.get("addr:housenumber")) if x)
             pc = p.get("addr:postcode", "")
             address = ", ".join(x for x in (street, pc) if x)
-            name = p.get("name") or p.get("brand") or ""
+            name = (p.get("name") or p.get("brand") or "").split(";")[0].strip()
             if not name:
                 continue
             props = {
@@ -113,7 +166,12 @@ def build():
                 "veganOnly": vegan == "only",
                 "isShop": kind == "shop" and p["shop"] in ("supermarket", "convenience"),
             }
-            cuisines = [c.strip().lower().replace(" ", "_") for c in (p.get("cuisine") or "").split(";") if c.strip()]
+            cuisines = []
+            for c in (p.get("cuisine") or "").split(";"):
+                c = c.strip().lower().replace(" ", "_")
+                c = CUISINE_FIX.get(c, c)
+                if c and c not in cuisines:
+                    cuisines.append(c)
             if cuisines:
                 props["cuisines"] = cuisines
             if fid in gids:
@@ -129,6 +187,7 @@ def build():
                     props[key] = val
             out.append({"type": "Feature", "properties": props,
                         "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]}})
+    out = merge_dupes(out)
     out.sort(key=lambda x: x["properties"]["id"])
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as fh:
