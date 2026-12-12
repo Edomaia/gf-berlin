@@ -57,6 +57,7 @@ async function build(kind: 'rating' | 'reviews', placeId: string, host: HTMLElem
     : el('gmp-place-details');
   root.style.colorScheme = 'light dark';
   root.append(el('gmp-place-details-place-request', { place: placeId }));
+  if (kind === 'rating') root.append(el('gmp-place-media', { 'lightbox-preferred': '' })); // one photo, same compact element = one query
   root.append(el(kind === 'rating' ? 'gmp-place-rating' : 'gmp-place-reviews'));
   root.append(el('gmp-place-attribution', { 'light-scheme-color': 'gray', 'dark-scheme-color': 'white' }));
   if (kind === 'reviews') { root.style.width = '100%'; root.style.height = '340px'; }

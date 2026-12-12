@@ -273,7 +273,7 @@ a.fact:hover .v { text-decoration: underline; text-underline-offset: 2px; }
 /* Google UI Kit rating: keep Google's own rendering and attribution untouched */
 .rating-slot:empty { display: none; }
 .rating-slot { margin: 2px 0 0; }
-.rating-slot gmp-place-details-compact { display: block; width: 100%; max-width: 300px; }
+.rating-slot gmp-place-details-compact { display: block; width: 100%; max-width: 500px; }
 .reviews-host { margin-top: -6px; }
 .reviews-host:empty { display: none; }
 .g-actions { display: contents; }

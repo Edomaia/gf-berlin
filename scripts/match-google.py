@@ -5,10 +5,11 @@ Field mask is strictly `places.id` (free, unlimited). Anything else makes it a p
 so the script refuses to run with any other mask.
 
 Usage: python3 scripts/match-google.py [--gf-only] [--limit N]
-Key: VITE_GOOGLE_MAPS_KEY from .env.local or env. The key is referrer-restricted to localhost,
-so we send a Referer header. Results go to data/google-ids.json (place IDs may be stored).
+Key: GOOGLE_SERVER_KEY from .env.local or env (server key, Places New only, local use only: never
+commit it, never put it in CI or a VITE_ variable). Results go to data/google-ids.json (place IDs may be stored).
 """
-import json, os, sys, time, urllib.request, urllib.error
+import json, os, sys, threading, time, urllib.request, urllib.error
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "data", "google-ids.json")
@@ -18,10 +19,10 @@ DAILY_CAP = 2400  # SearchText cap is 2500/day, keep a margin
 
 
 def key():
-    k = os.environ.get("VITE_GOOGLE_MAPS_KEY")
+    k = os.environ.get("GOOGLE_SERVER_KEY")
     if not k:
         for line in open(os.path.join(ROOT, ".env.local")):
-            if line.startswith("VITE_GOOGLE_MAPS_KEY="):
+            if line.startswith("GOOGLE_SERVER_KEY="):
                 k = line.split("=", 1)[1].strip()
     if not k:
         sys.exit("no key")
@@ -39,7 +40,7 @@ def search(k, p):
     req = urllib.request.Request(
         "https://places.googleapis.com/v1/places:searchText",
         data=json.dumps(body).encode(),
-        headers={"Content-Type": "application/json", "X-Goog-Api-Key": k, "X-Goog-FieldMask": FIELD_MASK, "Referer": "http://localhost/"},
+        headers={"Content-Type": "application/json", "X-Goog-Api-Key": k, "X-Goog-FieldMask": FIELD_MASK},
     )
     with urllib.request.urlopen(req, timeout=20) as r:
         return [x["id"] for x in json.load(r).get("places", [])]
@@ -56,22 +57,36 @@ def main():
     except FileNotFoundError:
         db = {}
     todo = [f for f in feats if f["properties"]["id"] not in db][:limit]
+    todo = todo[:DAILY_CAP]
+    k = key()
     calls = 0
-    for f in todo:
-        if calls >= DAILY_CAP:
-            print("daily cap margin reached, stop; rerun tomorrow")
-            break
+    lock = threading.Lock()
+    gate = threading.Lock()
+    last = [0.0]
+
+    def work(f):
+        with gate:  # throttle to ~500 requests/min across all workers
+            wait = last[0] + 0.12 - time.time()
+            if wait > 0:
+                time.sleep(wait)
+            last[0] = time.time()
         try:
-            ids = search(key(), f)
+            return f, search(k, f)
         except urllib.error.HTTPError as e:
-            print("HTTP", e.code, e.read()[:200])
-            break
-        calls += 1
-        db[f["properties"]["id"]] = {
-            "g": ids[0] if ids else None,
-            "conf": "none" if not ids else "high" if len(ids) == 1 else "low",
-        }
-        time.sleep(0.05)
+            return f, ("ERR", e.code, e.read()[:200])
+        except Exception as e:
+            return f, ("ERR", 0, str(e)[:100])
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        for f, ids in ex.map(work, todo):
+            if isinstance(ids, tuple):
+                print("error", ids[1], ids[2])
+                continue
+            calls += 1
+            db[f["properties"]["id"]] = {
+                "g": ids[0] if ids else None,
+                "conf": "none" if not ids else "high" if len(ids) == 1 else "low",
+            }
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     json.dump(db, open(OUT, "w"), indent=0, sort_keys=True, ensure_ascii=False)
     from collections import Counter
