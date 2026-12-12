@@ -177,6 +177,7 @@ function wireDrag() {
 function aboutBlock() {
   return h('div', { class: 'about' },
     'Data from OpenStreetMap, community sourced. Always confirm with staff, especially for coeliac needs.',
+    h('div', { class: 'credit' }, 'Map © ', h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, 'OpenStreetMap contributors'), ', ', h('a', { href: 'https://openfreemap.org', target: '_blank', rel: 'noopener' }, 'OpenFreeMap'), ', ', h('a', { href: 'https://openmaptiles.org', target: '_blank', rel: 'noopener' }, 'OpenMapTiles'), '.'),
     h('div', { class: 'links' },
       h('a', { href: SUGGEST_URL, target: '_blank', rel: 'noopener' }, 'Suggest a place'),
       h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, 'Data licence (ODbL)'),
@@ -523,6 +524,11 @@ addEventListener('keydown', (e) => {
   else if (e.key === 'Escape' && !$('#dialog').hidden) closeDialog();
 });
 $('#kbd').textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
+// while typing (mobile keyboard up) the peek sheet, locate and credits would float mid-screen: tuck them away
+q.addEventListener('focus', () => app.classList.add('searching'));
+q.addEventListener('blur', () => app.classList.remove('searching'));
+const attribEl = $('#attrib'), attribBtn = attribEl.querySelector('.attrib-i') as HTMLButtonElement;
+attribBtn.addEventListener('click', () => { const o = attribEl.classList.toggle('open'); attribBtn.setAttribute('aria-expanded', String(o)); });
 // keep the results panel inside the visible area when the iOS keyboard is up
 visualViewport?.addEventListener('resize', () => {
   resultsEl.style.maxHeight = `${Math.max(180, (visualViewport?.height ?? innerHeight) - 130)}px`;
